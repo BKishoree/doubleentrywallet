@@ -127,7 +127,7 @@ public class AuthServiceImpl implements AuthService {
         identity.setCredentialType(credentialType);
         // For mpin, no need of device_id
         identity.setDevice(null);
-        for login 
+        // for login 
 
     }
 
