@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<libraryInfos>
+    <libraryInfo home="C:\Users\Kishore\.p2\pool\plugins\org.eclipse.justj.openjdk.hotspot.jre.full.win32.x86_64_22.0.2.v20240802-1626\jre" version="22.0.2"/>
+    <libraryInfo home="C:\Users\Kishore\.sdkman\candidates\java\21.0.2-graalce" version="21.0.2"/>
+    <libraryInfo home="C:\Users\Kishore\.p2\pool\plugins\org.eclipse.justj.openjdk.hotspot.jre.full.win32.x86_64_22.0.2.v20240802-1626" version="22.0.2">
+        <bootpath>
+            <entry path="null"/>
+        </bootpath>
+        <extensionDirs>
+            <entry path="null"/>
+        </extensionDirs>
+        <endorsedDirs>
+            <entry path="null"/>
+        </endorsedDirs>
+    </libraryInfo>
+    <libraryInfo home="C:\Users\Kishore\.sdkman\candidates\java\current" version="21.0.2"/>
+    <libraryInfo home="C:\Program Files\Eclipse Adoptium\jdk-21.0.11.10-hotspot" version="21.0.11"/>
+</libraryInfos>
