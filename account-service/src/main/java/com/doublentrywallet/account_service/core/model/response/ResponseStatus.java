@@ -11,7 +11,7 @@ import lombok.NoArgsConstructor;
 @Builder
 public class ResponseStatus<T> {
     private String status;
-    private String statusCode;
+    private int statusCode;
     private String message;
     private T data;
     // other fields in future
