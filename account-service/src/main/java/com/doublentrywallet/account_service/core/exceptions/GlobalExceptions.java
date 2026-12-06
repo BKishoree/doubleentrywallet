@@ -24,21 +24,28 @@ public class GlobalExceptions {
     @ExceptionHandler(ValidationException.class)
     public ResponseEntity<ResponseStatus<List<String>>> handleValidationException(ValidationException ex) {
         ResponseStatus<List<String>> response = exceptionHelper.multipleErrorResponses(
-                "FAILED",
-                String.valueOf(HttpStatus.BAD_REQUEST.value()),
+                HttpStatus.BAD_REQUEST.toString(),
+                HttpStatus.BAD_REQUEST.value(),
                 "Validation failed",
-                ex.getErrors()
-        );
+                ex.getErrors());
         return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(response);
     }
 
     @ExceptionHandler(DuplicateException.class)
     public ResponseEntity<ResponseStatus<String>> handleDuplicateException(DuplicateException ex) {
         ResponseStatus<String> response = exceptionHelper.errorResponseStructure(
-                "FAILED",
-                String.valueOf(HttpStatus.CONFLICT.value()),
-                ex.getMessage()
-        );
+                HttpStatus.CONFLICT.toString(),
+                HttpStatus.CONFLICT.value(),
+                ex.getMessage());
         return ResponseEntity.status(HttpStatus.CONFLICT).body(response);
+    }
+
+    @ExceptionHandler(RateLimitExceededException.class)
+    public ResponseEntity<ResponseStatus<String>> handleRateLimitExceededException(RateLimitExceededException ex) {
+        ResponseStatus<String> response = exceptionHelper.errorResponseStructure(
+                HttpStatus.TOO_MANY_REQUESTS.toString(),
+                HttpStatus.TOO_MANY_REQUESTS.value(),
+                ex.getMessage());
+        return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS).body(response);
     }
 }

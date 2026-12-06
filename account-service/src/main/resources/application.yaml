@@ -1,7 +1,15 @@
 spring:
   application:
     name: account-service
+  data:
+    redis:
+      host: localhost
+      port: 6379
 
 nameRegex: ^[A-Za-z]++$
 emailRegex: ^[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,6}$
 phoneRegex: ^[0-9]{15}$
+
+otp:
+  hmac-secret: 7542e733e6c428b74314c3c6ab250fdc368b6c5ae69cccff15eda4afac79d0e3
+  ttl-seconds: 500

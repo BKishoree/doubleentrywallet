@@ -12,7 +12,7 @@ public class ExceptionHelper {
 
     public <T> ResponseStatus<T> errorResponseStructure(
             String status,
-            String statusCode,
+            int statusCode,
             String message) {
         return ResponseStatus.<T>builder()
                 .status(status)
@@ -23,7 +23,7 @@ public class ExceptionHelper {
 
     public ResponseStatus<List<String>> multipleErrorResponses(
             String status,
-            String statusCode,
+            int statusCode,
             String message,
             List<String> errors) {
         List<String> safeErrors = (errors == null) ? Collections.emptyList() : List.copyOf(errors);

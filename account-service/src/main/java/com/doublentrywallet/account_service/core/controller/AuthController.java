@@ -1,5 +1,8 @@
 package com.doublentrywallet.account_service.core.controller;
 
+import org.apache.hc.core5.http.HttpStatus;
+import org.springframework.http.HttpStatusCode;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -15,7 +18,6 @@ import lombok.extern.slf4j.Slf4j;
 @Slf4j
 @RequestMapping("/auth")
 public class AuthController {
-
     private final AuthService authService;
 
     public AuthController (
@@ -25,10 +27,18 @@ public class AuthController {
     }
     
 
-    @PostMapping("/register")
-    public String registerAccount(@RequestBody AccountRequest accountRequest) {
-        log.info("Account registration has started: Auth Controller");
-        ResponseStatus<?> rs = authService.registerAccount(accountRequest);
-        return null;
+    // @PostMapping("/register")
+    // public String registerAccount(@RequestBody AccountRequest accountRequest) {
+    //     log.info("Account registration has started: Auth Controller");
+    //     ResponseStatus<?> rs = authService.registerAccount(accountRequest);
+    //     return null;
+    // }
+
+    @PostMapping("/otp/send")
+    public ResponseEntity<ResponseStatus<?>> initialSetup(@RequestBody AccountRequest accountRequest) {
+        log.info("Initial setup has started: Auth Controller");
+        ResponseStatus<?> rs = authService.initialSetup(accountRequest);
+        log.info("Initial setup has completed: Auth Controller");
+        return ResponseEntity.status(HttpStatusCode.valueOf(rs.getStatusCode())).body(rs);
     }
 }
