@@ -16,7 +16,6 @@ import lombok.NoArgsConstructor;
 import lombok.Setter;
 import lombok.experimental.SuperBuilder;
 
-import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -55,13 +54,13 @@ public class Balance extends BaseEntity {
     private String balanceType = "MAIN";
 
     /**
-     * Current authoritative balance for this bucket. Precision 18, scale 4 prevents rounding loss.
+     * Current authoritative balance for this bucket in minor currency units (e.g. paise / cents).
      */
     @Builder.Default
-    @Column(name = "current_balance", nullable = false, precision = 18, scale = 4)
-    private BigDecimal currentBalance = BigDecimal.ZERO;
+    @Column(name = "current_balance", nullable = false)
+    private Long currentBalance = 0L;
 
     @Builder.Default
-    @OneToMany(mappedBy = "balance", cascade = CascadeType.ALL, fetch = FetchType.LAZY)
+    @OneToMany(mappedBy = "balance", cascade = {CascadeType.PERSIST, CascadeType.MERGE}, fetch = FetchType.LAZY)
     private List<BalanceLog> balanceLogs = new ArrayList<>();
 }

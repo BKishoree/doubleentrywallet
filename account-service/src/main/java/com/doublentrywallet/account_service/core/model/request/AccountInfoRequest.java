@@ -11,5 +11,4 @@ import lombok.NoArgsConstructor;
 public class AccountInfoRequest {
     private String accountType;
     private String accountStatus;
-    private boolean biometricActivation;
 }

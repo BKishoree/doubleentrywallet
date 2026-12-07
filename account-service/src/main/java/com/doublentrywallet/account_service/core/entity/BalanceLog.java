@@ -13,11 +13,9 @@ import lombok.NoArgsConstructor;
 import lombok.Setter;
 import lombok.experimental.SuperBuilder;
 
-import java.math.BigDecimal;
-
 /**
  * BalanceLog entity providing an immutable, append-only statement audit trail
- * for every credit and debit against a balance bucket.
+ * for every credit and debit against a balance bucket (in minor currency units).
  */
 @Entity
 @Table(name = "balance_logs", schema = "dle")
@@ -37,20 +35,20 @@ public class BalanceLog extends BaseEntity {
     private Account account;
 
     @Builder.Default
-    @Column(name = "debit_amount", nullable = false, precision = 18, scale = 4)
-    private BigDecimal debitAmount = BigDecimal.ZERO;
+    @Column(name = "debit_amount", nullable = false)
+    private Long debitAmount = 0L;
 
     @Builder.Default
-    @Column(name = "credit_amount", nullable = false, precision = 18, scale = 4)
-    private BigDecimal creditAmount = BigDecimal.ZERO;
+    @Column(name = "credit_amount", nullable = false)
+    private Long creditAmount = 0L;
 
     @Column(name = "transaction_type", nullable = false, length = 50)
     private String transactionType;
 
     /**
-     * Snapshot balance immediately following this debit/credit execution.
+     * Snapshot balance immediately following this debit/credit execution (minor units).
      */
     @Builder.Default
-    @Column(name = "pending_balance", nullable = false, precision = 18, scale = 4)
-    private BigDecimal pendingBalance = BigDecimal.ZERO;
+    @Column(name = "pending_balance", nullable = false)
+    private Long pendingBalance = 0L;
 }

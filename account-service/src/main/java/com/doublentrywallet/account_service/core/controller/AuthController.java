@@ -1,6 +1,5 @@
 package com.doublentrywallet.account_service.core.controller;
 
-import org.apache.hc.core5.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PostMapping;
