@@ -31,8 +31,9 @@ dist/
 nbdist/
 .nb-gradle/
 
-### VS Code ###
+### VS Code & Agent Playbook ###
 .vscode/
+agent-playbook/
 
 ### Environment & Logs ###
 .env
