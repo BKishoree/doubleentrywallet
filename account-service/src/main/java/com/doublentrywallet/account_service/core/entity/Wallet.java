@@ -47,7 +47,7 @@ public class Wallet extends BaseEntity {
 
     @Builder.Default
     @Column(name = "wallet_type", nullable = false, length = 50)
-    private String walletType = "Individual";
+    private String walletType = "INDIVIDUAL";
 
     /**
      * Authoritative wallet status ('ACTIVE', 'LOCKED', 'SUSPENDED', 'CLOSED').
@@ -64,6 +64,6 @@ public class Wallet extends BaseEntity {
     private Long dailyLimit = 10000000L;
 
     @Builder.Default
-    @OneToMany(mappedBy = "wallet", cascade = CascadeType.ALL, fetch = FetchType.LAZY)
+    @OneToMany(mappedBy = "wallet", cascade = {CascadeType.PERSIST, CascadeType.MERGE}, fetch = FetchType.LAZY)
     private List<Balance> balances = new ArrayList<>();
 }

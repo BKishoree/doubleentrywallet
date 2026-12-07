@@ -16,7 +16,7 @@ public interface AccountRepository extends JpaRepository<Account, UUID>{
     Account getReferenceByPhoneNumber(String phoneNumber);
 
     @Query("""
-        SELECT CASE WHEN COUNT(a.ai) > 0 THEN true ELSE false END 
+        SELECT CASE WHEN COUNT(ai) > 0 THEN true ELSE false END 
         FROM Account a 
         JOIN a.accountInfo ai
         WHERE a.phoneNumber = :phoneNumber

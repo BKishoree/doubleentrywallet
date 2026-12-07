@@ -33,7 +33,7 @@ public class AccountInfo extends BaseEntity {
 
     @Builder.Default
     @Column(name = "account_type", nullable = false, length = 50)
-    private String accountType = "Individual";
+    private String accountType = "INDIVIDUAL";
 
     /**
      * Single authoritative operational state ('ACTIVE', 'DORMANT', 'FROZEN', 'CLOSED').
