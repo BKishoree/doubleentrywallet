@@ -1,4 +1,4 @@
-package com.doublentrywallet.account_service.core.model.request;
+package com.doublentrywallet.account_service.core.repository;
 
 import java.util.UUID;
 

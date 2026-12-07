@@ -42,7 +42,7 @@ CREATE TABLE IF NOT EXISTS dle.accounts_info (
     modified_at                 TIMESTAMPTZ NOT NULL DEFAULT NOW(),
 
     account_id                  UUID NOT NULL UNIQUE REFERENCES dle.accounts(id) ON DELETE RESTRICT,
-    account_type                VARCHAR(50) NOT NULL DEFAULT 'Individual', -- 'Individual', 'Merchant', 'System'
+    account_type                VARCHAR(50) NOT NULL DEFAULT 'INDIVIDUAL', -- 'INDIVIDUAL', 'MERCHANT', 'SYSTEM'
     account_status              VARCHAR(20) NOT NULL DEFAULT 'ACTIVE',     -- 'ACTIVE', 'DORMANT', 'FROZEN', 'CLOSED'
 
     -- Inactivity & Dormancy Engine (Automated 30-day rule)
@@ -67,7 +67,7 @@ CREATE TABLE IF NOT EXISTS dle.wallets (
 
     account_id          UUID NOT NULL REFERENCES dle.accounts(id) ON DELETE RESTRICT,
     currency            VARCHAR(3) NOT NULL DEFAULT 'INR',
-    wallet_type         VARCHAR(50) NOT NULL DEFAULT 'Individual', -- 'Individual', 'Merchant', 'Salary'
+    wallet_type         VARCHAR(50) NOT NULL DEFAULT 'INDIVIDUAL', -- 'INDIVIDUAL', 'MERCHANT', 'SALARY'
     wallet_status       VARCHAR(50) NOT NULL DEFAULT 'ACTIVE',     -- 'ACTIVE', 'LOCKED', 'SUSPENDED', 'CLOSED'
     daily_limit         BIGINT NOT NULL DEFAULT 10000000,          -- Daily transaction limit in minor units (paise)
 
@@ -95,7 +95,7 @@ CREATE TABLE IF NOT EXISTS dle.balances (
     wallet_id           UUID NOT NULL REFERENCES dle.wallets(id) ON DELETE RESTRICT,
     account_id          UUID NOT NULL REFERENCES dle.accounts(id) ON DELETE RESTRICT,
     balance_type        VARCHAR(50) NOT NULL DEFAULT 'MAIN',       -- 'MAIN', 'CASHBACK', 'HOLD', 'RESERVE'
-    current_balance     NUMERIC(18, 4) NOT NULL DEFAULT 0.0000,
+    current_balance     BIGINT NOT NULL DEFAULT 0,                 -- Stored in minor currency units (e.g., paise/cents)
 
     CONSTRAINT uq_wallet_balance_type UNIQUE (wallet_id, balance_type),
     CONSTRAINT chk_balance_non_negative CHECK (current_balance >= 0)
@@ -116,10 +116,10 @@ CREATE TABLE IF NOT EXISTS dle.balance_logs (
 
     balance_id          UUID NOT NULL REFERENCES dle.balances(id) ON DELETE RESTRICT,
     account_id          UUID NOT NULL REFERENCES dle.accounts(id) ON DELETE RESTRICT,
-    debit_amount        NUMERIC(18, 4) NOT NULL DEFAULT 0.0000,
-    credit_amount       NUMERIC(18, 4) NOT NULL DEFAULT 0.0000,
+    debit_amount        BIGINT NOT NULL DEFAULT 0,                 -- Stored in minor currency units (e.g., paise/cents)
+    credit_amount       BIGINT NOT NULL DEFAULT 0,
     transaction_type    VARCHAR(50) NOT NULL,                      -- 'DEPOSIT', 'P2P_TRANSFER', 'MERCHANT_PAYMENT', 'CASHBACK'
-    pending_balance     NUMERIC(18, 4) NOT NULL DEFAULT 0.0000,    -- Snapshot balance immediately following execution
+    pending_balance     BIGINT NOT NULL DEFAULT 0,                 -- Snapshot balance immediately following execution
 
     CONSTRAINT chk_positive_movements CHECK (debit_amount >= 0 AND credit_amount >= 0),
     CONSTRAINT chk_has_movement CHECK (debit_amount > 0 OR credit_amount > 0)

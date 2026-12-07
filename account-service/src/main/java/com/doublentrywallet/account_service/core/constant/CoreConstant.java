@@ -4,9 +4,14 @@ public enum CoreConstant {
     OTP_PREFIX("otp"), 
     OTP_LIMIT("otp_limit"),
     OTP_RATE_LIMIT("otp_rate_limit"), 
-    OTP_EXPIRY("otp_expiry");
+    OTP_EXPIRY("otp_expiry"), 
+    PENDING("PENDING"), 
+    CONSUMED("CONSUMED"), 
+    EXPIRED("EXPIRED"), 
+    MAX_ATTEMPTS_EXCEEDED("MAX_ATTEMPTS_EXCEEDED");
 
     private final String value;
+
 
     CoreConstant(String value) {
         this.value = value;

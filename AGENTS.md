@@ -30,7 +30,7 @@
 2. **Strict CP Model (Consistency > Availability):** On partitions or uncertainty, reject/queue transfers rather than risking overdrafts or split-brain balances.
 3. **Pessimistic Ordered Locking:** Acquire `SELECT ... FOR UPDATE` locks in deterministic ascending ID order (`min(from, to)` then `max(from, to)`) to eliminate deadlocks.
 4. **True DB Idempotency:** Bind `idempotency_key` to a PostgreSQL `UNIQUE` constraint inside the same `@Transactional` as the write—never rely on application-level check-then-insert or Redis alone for financial writes.
-5. **Minor Currency Units:** Store monetary amounts and limits as signed integer minor units (`BIGINT` paise/cents)—never `FLOAT` or `DOUBLE`. *(Note: `dle.balances` and `dle.balance_logs` currently still use `NUMERIC(18, 4)` and must be unified with `BIGINT` before `payment-service` goes live.)*
+5. **Minor Currency Units:** Store monetary amounts and limits as signed integer minor units (`BIGINT` paise/cents)—never `FLOAT` or `DOUBLE`.
 6. **Read/Write Segregation:** Protect the primary PostgreSQL writer by routing high-QPS reads/rate-limits/session checks to Redis and analytical/statement queries to Read Replicas.
 
 ---

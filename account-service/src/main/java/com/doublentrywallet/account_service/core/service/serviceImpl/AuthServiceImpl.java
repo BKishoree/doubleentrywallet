@@ -1,32 +1,28 @@
 package com.doublentrywallet.account_service.core.service.serviceImpl;
 
 import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.regex.Pattern;
 
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
 import com.doublentrywallet.account_service.core.constant.CoreConstant;
-import com.doublentrywallet.account_service.core.constant.CredentialTypeConstant;
-import com.doublentrywallet.account_service.core.entity.Account;
-import com.doublentrywallet.account_service.core.entity.AccountIdentity;
 import com.doublentrywallet.account_service.core.entity.VerificationToken;
 import com.doublentrywallet.account_service.core.exceptions.DuplicateException;
 import com.doublentrywallet.account_service.core.exceptions.RateLimitExceededException;
 import com.doublentrywallet.account_service.core.exceptions.ValidationException;
 import com.doublentrywallet.account_service.core.helper.AuthOtpHelper;
-import com.doublentrywallet.account_service.core.helper.ExceptionHelper;
 import com.doublentrywallet.account_service.core.helper.AuthOtpHelper.OtpData;
 import com.doublentrywallet.account_service.core.model.request.AccountRequest;
-import com.doublentrywallet.account_service.core.model.request.VerificationTokenRepository;
+import com.doublentrywallet.account_service.core.model.response.OtpSendResponse;
 import com.doublentrywallet.account_service.core.model.response.ResponseStatus;
-import com.doublentrywallet.account_service.core.repository.AccountIdentityRepository;
 import com.doublentrywallet.account_service.core.repository.AccountRepository;
+import com.doublentrywallet.account_service.core.repository.VerificationTokenRepository;
 import com.doublentrywallet.account_service.core.service.AuthService;
 
 import lombok.extern.slf4j.Slf4j;
@@ -43,31 +39,25 @@ public class AuthServiceImpl implements AuthService {
 
     @Value("${phoneRegex}")
     private String phoneRegex;
-    
+
     // Repository interfaces
     private final AccountRepository accountRepository;
-    private final AccountIdentityRepository accountIdentityRepository;
     private final VerificationTokenRepository verificationTokenRepository;
-    
-    //Helper classes
+
+    // Helper classes
     private final AuthOtpHelper authOtpHelper;
-    private final ExceptionHelper exceptionHelper;
 
     // Libraries import
     private final StringRedisTemplate stringRedisTemplate;
 
     public AuthServiceImpl(AccountRepository accountRepository,
-            AccountIdentityRepository accountIdentityRepository, 
-            VerificationTokenRepository verificationTokenRepository, 
-            StringRedisTemplate stringRedisTemplate, 
-            AuthOtpHelper authOtpHelper, 
-            ExceptionHelper exceptionHelper) {
+            VerificationTokenRepository verificationTokenRepository,
+            StringRedisTemplate stringRedisTemplate,
+            AuthOtpHelper authOtpHelper) {
         this.accountRepository = accountRepository;
-        this.accountIdentityRepository = accountIdentityRepository;
         this.verificationTokenRepository = verificationTokenRepository;
         this.stringRedisTemplate = stringRedisTemplate;
         this.authOtpHelper = authOtpHelper;
-        this.exceptionHelper = exceptionHelper;
     }
 
     @Override
@@ -88,97 +78,98 @@ public class AuthServiceImpl implements AuthService {
          * make sure the account is registered;
          * Step -2: Create an identity for the user and store it into the database;
          */
-        ResponseStatus<?> response = new ResponseStatus<>();
         List<String> errors = checkNamesValidation(request);
-        if (errors.size() > 0) {
+        if (!errors.isEmpty()) {
             throw new ValidationException(errors);
         }
-        try {
 
-            String rateLimitKey = CoreConstant.OTP_RATE_LIMIT.getValue() + ":" + request.phoneNumber();
-            String otpKey = CoreConstant.OTP_PREFIX.getValue() + ":" + request.phoneNumber();
+        String rateLimitKey = CoreConstant.OTP_RATE_LIMIT.getValue() + ":" + request.phoneNumber();
 
-            // Check otp count for rate limit
-            Long count = stringRedisTemplate.opsForValue().increment(rateLimitKey);
-
-            // Check if the OTP key exists in Redis
-            if (count != null && count == 1) {
-                stringRedisTemplate.expire(rateLimitKey, Duration.ofMinutes(1));
-
-                boolean isPhoneNumberExists = accountRepository.existsByPhoneNumber(request.phoneNumber());
-                if (isPhoneNumberExists) {
-                    throw new DuplicateException("Phone number already exists");
-                }
-            }
-
-            // 3. Reject requests 4 through 100 immediately in memory/Redis (0 DB hits)
-            if (count != null && count > 3) {
-                throw new RateLimitExceededException("Too many OTP requests. Please try again after 5 minutes.");
-            }
-
-            // Generate OTP and store it in Redis with a 5-minute expiration
-            OtpData otpData = authOtpHelper.generateOtpKey(otpKey);
-
-            // Save creation otp in verifications
-            VerificationToken verificationToken = VerificationToken.builder()
-                                                    .acc
-
-
-        } catch (ValidationException ex) {
-            log.error("Validation error occurred: {}", String.valueOf(HttpStatus.BAD_REQUEST.value()));
-            response = exceptionHelper.multipleErrorResponses(
-                    HttpStatus.BAD_REQUEST.getReasonPhrase(),
-                    HttpStatus.BAD_REQUEST.value(),
-                    ex.getMessage(),
-                    errors);
-        } catch (DuplicateException ex) {
-            log.error("Duplicate error occurred: {}", String.valueOf(HttpStatus.CONFLICT.value()));
-            response = exceptionHelper.errorResponseStructure(
-                    HttpStatus.CONFLICT.getReasonPhrase(),
-                    HttpStatus.CONFLICT.value(),
-                    ex.getMessage());
-        } catch (RateLimitExceededException ex) {
-            log.error("Rate limit exceeded error occurred: {}", String.valueOf(HttpStatus.TOO_MANY_REQUESTS.value()));
-            response = exceptionHelper.errorResponseStructure(
-                    HttpStatus.TOO_MANY_REQUESTS.getReasonPhrase(),
-                    HttpStatus.TOO_MANY_REQUESTS.value(),
-                    ex.getMessage());
-        } catch (Exception ex) {
-            log.error("An unexpected error occurred: {}", String.valueOf(HttpStatus.INTERNAL_SERVER_ERROR.value()));
-            response = exceptionHelper.errorResponseStructure(
-                    HttpStatus.INTERNAL_SERVER_ERROR.getReasonPhrase(),
-                    HttpStatus.INTERNAL_SERVER_ERROR.value(),
-                    "An unexpected error occurred. Please try again later.");
+        // 1. Increment rate limit counter with self-healing 5-minute TTL guard
+        Long count = stringRedisTemplate.opsForValue().increment(rateLimitKey);
+        Long ttlSeconds = stringRedisTemplate.getExpire(rateLimitKey);
+        if ((count != null && count == 1) || (ttlSeconds != null && ttlSeconds == -1L)) {
+            stringRedisTemplate.expire(rateLimitKey, Duration.ofMinutes(5));
         }
-        return response;
+
+        // 2. Reject requests > 3 immediately in Redis (0 DB hits)
+        if (count != null && count > 3) {
+            throw new RateLimitExceededException("Too many OTP requests. Please try again after 5 minutes.");
+        }
+
+        // 3. Always check phone uniqueness on every allowed attempt
+        boolean isPhoneNumberExists = accountRepository.existsByPhoneNumber(request.phoneNumber());
+        if (isPhoneNumberExists) {
+            throw new DuplicateException("Phone number already exists");
+        }
+
+        // 4. Generate OTP (HMAC-SHA256 bound to phoneNumber + REGISTRATION_OTP) and save to verifications
+        OtpData otpData = authOtpHelper.generateOtpKey(request.phoneNumber(), "REGISTRATION_OTP");
+
+        VerificationToken verificationToken = VerificationToken.builder()
+                .account(null)
+                .authAction("REGISTRATION_OTP")
+                .status(CoreConstant.PENDING.getValue())
+                .targetIdentifier(request.phoneNumber())
+                .verificationHash(otpData.hash())
+                .expiresAt(Instant.ofEpochSecond(otpData.expirationTime()))
+                .build();
+        VerificationToken savedToken = verificationTokenRepository.save(verificationToken);
+
+        log.debug("Generated registration OTP for phone {}: {}", request.phoneNumber(), otpData.otp());
+
+        OtpSendResponse otpResponse = new OtpSendResponse(
+                savedToken.getId(),
+                savedToken.getTargetIdentifier(),
+                savedToken.getAuthAction(),
+                otpData.expirationTime(),
+                savedToken.getMaxAttempts());
+
+        return ResponseStatus.<OtpSendResponse>builder()
+                .status(HttpStatus.OK.getReasonPhrase())
+                .statusCode(HttpStatus.OK.value())
+                .message("OTP sent successfully")
+                .data(otpResponse)
+                .build();
     }
 
     private List<String> checkNamesValidation(AccountRequest request) {
         List<String> errors = new ArrayList<>();
         if (request == null) {
             errors.add("Request cannot be null");
+            return errors;
+        }
+
+        if (request.firstName() == null || request.firstName().isBlank()) {
+            errors.add("First name is required");
         } else {
-            if (request.firstName() == null || request.firstName().isBlank() || request.firstName().length() <= 2) {
-                errors.add("First name is required and must be at above 2 characters long");
+            if (request.firstName().length() <= 2) {
+                errors.add("First name must be above 2 characters long");
             }
             if (!Pattern.matches(nameRegex, request.firstName())) {
                 errors.add("First name must contain only alphabetical characters");
             }
-            if (request.lastName() == null || request.lastName().isBlank() || request.lastName().length() <= 2) {
-                errors.add("Last name is optional and if and so must be at above 2 characters long");
+        }
+
+        if (request.lastName() != null && !request.lastName().isBlank()) {
+            if (request.lastName().length() <= 2) {
+                errors.add("Last name must be above 2 characters long");
             }
             if (!Pattern.matches(nameRegex, request.lastName())) {
                 errors.add("Last name must contain only alphabetical characters");
             }
-
-            if (!request.email().isBlank() && !Pattern.matches(emailRegex, request.email())) {
-                errors.add("Email is invalid");
-            }
-
-            if (!phoneNumber.isBlank() && !Pattern.matches(phoneRegex, phoneNumber)) {
-                errors.add("Phone number is invalid");
-            }
         }
+
+        if (request.email() != null && !request.email().isBlank() && !Pattern.matches(emailRegex, request.email())) {
+            errors.add("Email is invalid");
+        }
+
+        if (request.phoneNumber() == null || request.phoneNumber().isBlank()) {
+            errors.add("Phone number is required");
+        } else if (!Pattern.matches(phoneRegex, request.phoneNumber())) {
+            errors.add("Phone number is invalid");
+        }
+
         return errors;
     }
 

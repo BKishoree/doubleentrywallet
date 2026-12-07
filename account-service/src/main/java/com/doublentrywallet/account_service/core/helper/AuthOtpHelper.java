@@ -2,6 +2,7 @@ package com.doublentrywallet.account_service.core.helper;
 
 import java.nio.charset.StandardCharsets;
 import java.security.InvalidKeyException;
+import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
 import java.time.Instant;
@@ -23,7 +24,7 @@ public class AuthOtpHelper {
 
     public AuthOtpHelper(
             @Value("${otp.hmac-secret}") String secretKey,
-            @Value("${otp.ttl-seconds:500}") long ttlSeconds) {
+            @Value("${otp.ttl-seconds:300}") long ttlSeconds) {
         this.secretKey = secretKey.getBytes(StandardCharsets.UTF_8);
         this.ttlSeconds = ttlSeconds;
     }
@@ -31,29 +32,36 @@ public class AuthOtpHelper {
     public record OtpData(String otp, String hash, long expirationTime) {
     }
 
-    public OtpData generateOtpKey(String item) {
-        // Generate a random otp key based on the item
+    public OtpData generateOtpKey(String item, String authAction) {
         String otp = String.format("%06d", random.nextInt(1_000_000));
         long expiresAt = Instant.now().plusSeconds(ttlSeconds).getEpochSecond();
-
-        // Hash the raw otp
-        String hash = computeHmac(item, otp, expiresAt);
-
+        String hash = computeHmac(item, authAction, otp, expiresAt);
         return new OtpData(otp, hash, expiresAt);
     }
 
-    private String computeHmac(String item, String otp, long expiresAt) {
+    /**
+     * Constant-time HMAC-SHA256 verification bound to identifier, action, and expiration timestamp.
+     */
+    public boolean verifyOtp(String item, String authAction, String otp, long expiresAt, String expectedHash) {
+        if (otp == null || expectedHash == null) {
+            return false;
+        }
+        String actualHash = computeHmac(item, authAction, otp, expiresAt);
+        return MessageDigest.isEqual(
+                actualHash.getBytes(StandardCharsets.UTF_8),
+                expectedHash.getBytes(StandardCharsets.UTF_8));
+    }
+
+    private String computeHmac(String item, String authAction, String otp, long expiresAt) {
         try {
-            // Hashing the surface and enabling hmac algorithm to hash the otp
             Mac mac = Mac.getInstance(HMAC_ALGORITHM);
             mac.init(new SecretKeySpec(secretKey, HMAC_ALGORITHM));
 
-            String payload = item + ":" + otp + ":" + expiresAt;
+            String payload = item + ":" + authAction + ":" + otp + ":" + expiresAt;
             byte[] rawHmac = mac.doFinal(payload.getBytes(StandardCharsets.UTF_8));
             return HexFormat.of().formatHex(rawHmac);
         } catch (NoSuchAlgorithmException | InvalidKeyException ex) {
-            throw new RuntimeException("Failed to compute HMAC-SHA256 signature: " + ex.getMessage());
+            throw new IllegalStateException("Failed to compute HMAC-SHA256 signature", ex);
         }
     }
-
 }
