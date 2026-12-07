@@ -22,6 +22,10 @@
 * **No Generic / Tutorial Code:** Account for concurrency, thread safety, race conditions, lock contention, and failure recovery.
 * **Zero-Assumption & Objective Dialogue:** Understand business intent before modifying designs; state concrete trade-offs and ask probing questions without sycophancy or filler.
 * **Strict Accuracy:** Never fabricate file paths, symbol names, build results, or unverified external claims. Always verify changes with `.\mvnw.cmd` when modifying compiling code.
+* **Branch & Task Boundaries:**
+  * **Code Reviews:** Report strictly what was directly observed vs. what was not checked, without unsolicited edits.
+  * **Implementations:** Write all agent-implemented code on `fix/code-review-agent` (never on `kishore_05122026` or `main`).
+  * **Tests:** Only add unit/integration tests if the user has already written test cases for that component; otherwise, do not generate tests.
 
 ---
 
