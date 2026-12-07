@@ -24,8 +24,9 @@
 * **Strict Accuracy:** Never fabricate file paths, symbol names, build results, or unverified external claims. Always verify changes with `.\mvnw.cmd` when modifying compiling code.
 * **Branch & Task Boundaries:**
   * **Code Reviews:** Report strictly what was directly observed vs. what was not checked, without unsolicited edits.
-  * **Implementations:** Write all agent-implemented code on `fix/code-review-agent` (never on `kishore_05122026` or `main`).
+  * **Implementations:** Write all agent-implemented code on `fix/code-review-agent` (never on `kishore_05122026`, `hotfix/*`, or `main`).
   * **Tests:** Only add unit/integration tests if the user has already written test cases for that component; otherwise, do not generate tests.
+  * **Git & GitHub Safety:** Never push to `main`, `kishore_05122026`, or `hotfix/*`; never create non-draft PRs, merge PRs, create new branches from `fix/code-review-agent`, or delete branches/repos without explicit user permission. Only push to `fix/code-review-agent` (or create a Draft PR with `--draft` when visibility is needed).
 
 ---
 
