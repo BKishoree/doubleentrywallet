@@ -50,6 +50,15 @@ public class GlobalExceptions {
         return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS).body(response);
     }
 
+    @ExceptionHandler(InvalidOtpException.class)
+    public ResponseEntity<ResponseStatus<String>> handleInvalidOtpException(InvalidOtpException ex) {
+        ResponseStatus<String> response = exceptionHelper.errorResponseStructure(
+                HttpStatus.BAD_REQUEST.getReasonPhrase(),
+                HttpStatus.BAD_REQUEST.value(),
+                ex.getMessage());
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(response);
+    }
+
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ResponseStatus<String>> handleUnhandledException(Exception ex) {
         log.error("Unhandled exception occurred", ex);

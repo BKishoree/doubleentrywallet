@@ -24,3 +24,5 @@ phoneRegex: '^[0-9]{10,15}$'
 otp:
   hmac-secret: ${OTP_HMAC_SECRET:7542e733e6c428b74314c3c6ab250fdc368b6c5ae69cccff15eda4afac79d0e3}
   ttl-seconds: 300
+  sandbox-enabled: ${OTP_SANDBOX_ENABLED:true} # Set false in production
+  sandbox-code: ${OTP_SANDBOX_CODE:123456}

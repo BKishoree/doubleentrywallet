@@ -8,23 +8,27 @@ import java.util.regex.Pattern;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
 import com.doublentrywallet.account_service.core.constant.CoreConstant;
 import com.doublentrywallet.account_service.core.entity.VerificationToken;
 import com.doublentrywallet.account_service.core.exceptions.DuplicateException;
+import com.doublentrywallet.account_service.core.exceptions.InvalidOtpException;
 import com.doublentrywallet.account_service.core.exceptions.RateLimitExceededException;
 import com.doublentrywallet.account_service.core.exceptions.ValidationException;
 import com.doublentrywallet.account_service.core.helper.AuthOtpHelper;
 import com.doublentrywallet.account_service.core.helper.AuthOtpHelper.OtpData;
 import com.doublentrywallet.account_service.core.model.request.AccountRequest;
+import com.doublentrywallet.account_service.core.model.request.OtpVerifyRequest;
 import com.doublentrywallet.account_service.core.model.response.OtpSendResponse;
 import com.doublentrywallet.account_service.core.model.response.ResponseStatus;
 import com.doublentrywallet.account_service.core.repository.AccountRepository;
 import com.doublentrywallet.account_service.core.repository.VerificationTokenRepository;
 import com.doublentrywallet.account_service.core.service.AuthService;
 
+import jakarta.transaction.Transactional;
 import lombok.extern.slf4j.Slf4j;
 
 @Service
@@ -61,23 +65,7 @@ public class AuthServiceImpl implements AuthService {
     }
 
     @Override
-    public ResponseStatus<?> initialSetup(AccountRequest request) {
-        /*
-         * Before that check validation of
-         * 1.firstName and lastName follows alphabetical
-         * dont have numeric, special characters and length above 2 characters
-         * 2.email is optional contains alphanumeric, must contain @ with company domain
-         * such as gmail.com, gmail.in. endevoi.co and can be duplicated with other
-         * accounts
-         * 3. phone number must not be duplicate, do not alphabetics or special
-         * characters and
-         * length above or equal to 5
-         * 4. phone code is on hold and major factor for fintech application especially
-         * for p2p developement;
-         * Step -1: Register the user information into the database;
-         * make sure the account is registered;
-         * Step -2: Create an identity for the user and store it into the database;
-         */
+    public ResponseStatus<OtpSendResponse> initialSetup(AccountRequest request) {
         List<String> errors = checkNamesValidation(request);
         if (!errors.isEmpty()) {
             throw new ValidationException(errors);
@@ -103,12 +91,13 @@ public class AuthServiceImpl implements AuthService {
             throw new DuplicateException("Phone number already exists");
         }
 
-        // 4. Generate OTP (HMAC-SHA256 bound to phoneNumber + REGISTRATION_OTP) and save to verifications
-        OtpData otpData = authOtpHelper.generateOtpKey(request.phoneNumber(), "REGISTRATION_OTP");
+        // 4. Generate OTP (HMAC-SHA256 bound to phoneNumber + REGISTRATION_OTP) and
+        // save to verifications
+        OtpData otpData = authOtpHelper.generateOtpKey(request.phoneNumber(), CoreConstant.REGISTRATION_OTP.getValue());
 
         VerificationToken verificationToken = VerificationToken.builder()
                 .account(null)
-                .authAction("REGISTRATION_OTP")
+                .authAction(CoreConstant.REGISTRATION_OTP.getValue())
                 .status(CoreConstant.PENDING.getValue())
                 .targetIdentifier(request.phoneNumber())
                 .verificationHash(otpData.hash())
@@ -171,6 +160,58 @@ public class AuthServiceImpl implements AuthService {
         }
 
         return errors;
+    }
+
+    @Override
+    public ResponseStatus<?> verifyOtp(OtpVerifyRequest otpVerifyRequest, HttpHeaders httpHeaders) {
+        ResponseStatus<?> responseStatus = new ResponseStatus<>();
+        try {
+            // Retrieve hardware info details
+            String hardwareId = httpHeaders.getFirst("Dle-Device-HardwareId");
+            String platform = httpHeaders.getFirst("Dle-Device-Platform");
+
+            // Get latest verfication code from db
+            VerificationToken verificationToken = verificationTokenRepository
+                    .findLatestVerificationToken(otpVerifyRequest.verificationId(), otpVerifyRequest.phoneNumber())
+                    .orElseThrow(() -> new InvalidOtpException("Invalid or already verification request"));
+
+            // First verify the expiration of the token
+            if (Instant.now().isAfter(verificationToken.getExpiresAt())) {
+                verificationToken.setStatus(CoreConstant.EXPIRED.getValue());
+                verificationTokenRepository.save(verificationToken);
+                throw new ValidationException("OTP has expired. Please try again");
+            }
+
+            // check verification
+            Boolean verified = authOtpHelper.verifyOtp(otpVerifyRequest.phoneNumber(),
+                    CoreConstant.REGISTRATION_OTP.getValue(),
+                    otpVerifyRequest.otp(),
+                    verificationToken.getExpiresAt().getEpochSecond(), verificationToken.getVerificationHash());
+
+            if (verified == null || !verified) {
+                int maxAttempts = verificationToken.getMaxAttempts();
+                int attempts = (verificationToken.getAttemptsCount() == null ? 0 : verificationToken.getAttemptsCount())
+                        + 1;
+                verificationToken.setAttemptsCount(attempts);
+
+                if (attempts >= maxAttempts) {
+                    verificationToken.setStatus(CoreConstant.MAX_ATTEMPTS_EXCEEDED.getValue());
+                    verificationTokenRepository.save(verificationToken);
+                    throw new InvalidOtpException("Maximum OTP attempts exceeded. Please request a new OTP.");
+                }
+
+                verificationTokenRepository.save(verificationToken);
+                throw new InvalidOtpException("Invalid OTP. Remaining attempts: " + (maxAttempts - attempts));
+            } else {
+                verificationToken.setStatus(CoreConstant.CONSUMED.getValue());
+                verificationToken.setConsumedAt(Instant.now());
+                verificationTokenRepository.save(verificationToken);
+            }
+
+        } catch (Exception exception) {
+
+        }
+        return responseStatus;
     }
 
 }
