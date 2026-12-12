@@ -293,3 +293,21 @@ WHERE is_primary = true AND is_active = true;
 
 CREATE INDEX IF NOT EXISTS idx_funding_sources_account
 ON dle.funding_sources (account_id, source_type, verification_status);
+
+
+CREATE TABLE IF NOT EXISTS dle.idempotency (
+    id UUID PRIMARY KEY gen_random_uuid(), 
+    is_active BOOLEAN NOT NULL DEFAULT true, 
+    created_at TIMESTAMPZ NOT NULL DEFAULT NOW(), 
+    modified_at TIMESTAMPZ NOT NULL DEFAULT NOT(), 
+
+    idem_key TEXT NOT NULL, 
+    idem_hash TEXT NOT NULL, 
+    phone_number TEXT NOT NULL, 
+    idem_status TEXT NOT NULL DEFAULT 'PROCESS' --PROCESS, COMPLETED , 
+
+    CONSTRAINT idem_key_constraint_ky CHECK(idem_key, phone_number)
+);
+COMMENT ON TABLE dle.idempotency IS 'Retrieiving existing idempotency keys to avoide duplicate'
+
+CREATE INDEX IF NOT EXISTS idem_lookup ON dle.idempotency(phone_number, idem_key);
