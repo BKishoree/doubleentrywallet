@@ -21,19 +21,26 @@ public class AuthOtpHelper {
     private final SecureRandom random = new SecureRandom();
     private final byte[] secretKey;
     private final long ttlSeconds;
+    private final boolean sandboxEnabled;
+    private final String sandboxCode;
 
     public AuthOtpHelper(
             @Value("${otp.hmac-secret}") String secretKey,
-            @Value("${otp.ttl-seconds:300}") long ttlSeconds) {
+            @Value("${otp.ttl-seconds:300}") long ttlSeconds, 
+            @Value("${otp.sandbox-enabled:false}") boolean sandboxEnabled, 
+            @Value("${otp.sandbox-code:123456}") String sandboxCode) {
         this.secretKey = secretKey.getBytes(StandardCharsets.UTF_8);
         this.ttlSeconds = ttlSeconds;
+        this.sandboxEnabled = sandboxEnabled;
+        this.sandboxCode = sandboxCode;
     }
 
     public record OtpData(String otp, String hash, long expirationTime) {
     }
 
     public OtpData generateOtpKey(String item, String authAction) {
-        String otp = String.format("%06d", random.nextInt(1_000_000));
+        String otp = sandboxEnabled ? sandboxCode : 
+                                    String.format("%06d", random.nextInt(1_000_000));
         long expiresAt = Instant.now().plusSeconds(ttlSeconds).getEpochSecond();
         String hash = computeHmac(item, authAction, otp, expiresAt);
         return new OtpData(otp, hash, expiresAt);
@@ -42,7 +49,7 @@ public class AuthOtpHelper {
     /**
      * Constant-time HMAC-SHA256 verification bound to identifier, action, and expiration timestamp.
      */
-    public boolean verifyOtp(String item, String authAction, String otp, long expiresAt, String expectedHash) {
+    public Boolean verifyOtp(String item, String authAction, String otp, long expiresAt, String expectedHash) {
         if (otp == null || expectedHash == null) {
             return false;
         }
