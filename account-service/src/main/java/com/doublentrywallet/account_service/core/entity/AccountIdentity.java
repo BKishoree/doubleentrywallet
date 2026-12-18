@@ -46,7 +46,8 @@ public class AccountIdentity extends BaseEntity {
      */
     @Column(name = "credential_type", nullable = false, length = 50)
     @Enumerated(EnumType.STRING)
-    private CredentialTypeConstant credentialType;
+    @Builder.Default
+    private CredentialTypeConstant credentialType = CredentialTypeConstant.MPIN;
 
     /**
      * Associated device record. NULL for account-wide MPIN;

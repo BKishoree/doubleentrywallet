@@ -3,19 +3,28 @@ package com.doublentrywallet.account_service.core.service.serviceImpl;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.regex.Pattern;
 
-import org.apache.coyote.BadRequestException;
+import org.hibernate.TransactionException;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.dao.TransientDataAccessException;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 
 import com.doublentrywallet.account_service.core.constant.CoreConstant;
+import com.doublentrywallet.account_service.core.constant.IdempotentStatusConstant;
+import com.doublentrywallet.account_service.core.entity.Idempotent;
 import com.doublentrywallet.account_service.core.entity.VerificationToken;
 import com.doublentrywallet.account_service.core.exceptions.DuplicateException;
 import com.doublentrywallet.account_service.core.exceptions.InvalidOtpException;
@@ -55,25 +64,32 @@ public class AuthServiceImpl implements AuthService {
     private final VerificationTokenRepository verificationTokenRepository;
     private final IdempotentRepository idempotentRepository;
 
+    private final ProcessRegistrationServiceImpl processRegistrationServiceImpl;
+
     // Helper classes
     private final AuthOtpHelper authOtpHelper;
 
     // Libraries import
     private final StringRedisTemplate stringRedisTemplate;
     private final ObjectMapper objectMapper;
+    private final PasswordEncoder passwordEncoder;
 
     public AuthServiceImpl(AccountRepository accountRepository,
             VerificationTokenRepository verificationTokenRepository,
             IdempotentRepository idempotentRepository,
             StringRedisTemplate stringRedisTemplate,
-            AuthOtpHelper authOtpHelper, ObjectMapper objectMapper) {
+            ProcessRegistrationServiceImpl processRegistrationServiceImpl,
+            AuthOtpHelper authOtpHelper,
+            ObjectMapper objectMapper,
+            PasswordEncoder passwordEncoder) {
         this.accountRepository = accountRepository;
         this.verificationTokenRepository = verificationTokenRepository;
         this.idempotentRepository = idempotentRepository;
-
+        this.processRegistrationServiceImpl = processRegistrationServiceImpl;
         this.stringRedisTemplate = stringRedisTemplate;
         this.authOtpHelper = authOtpHelper;
         this.objectMapper = objectMapper;
+        this.passwordEncoder = passwordEncoder;
     }
 
     @Override
@@ -107,9 +123,9 @@ public class AuthServiceImpl implements AuthService {
         }
 
         Map<String, String> payload = Map.of(
-                "first_name", request.firstName(),
-                "last_name", request.lastName(),
-                "phone_number", request.phoneNumber(),
+                "firstName", request.firstName(),
+                "lastName", request.lastName(),
+                "phoneNumber", request.phoneNumber(),
                 "email", request.email() != null ? request.email() : null);
 
         String jsonPayload = objectMapper.writeValueAsString(payload);
@@ -244,22 +260,32 @@ public class AuthServiceImpl implements AuthService {
 
         Map<String, String> registrationSession = objectMapper.readValue(initialFormJson, new TypeReference<>() {
         });
-        registrationSession.put("verification_id", verificationToken.getId().toString());
-        registrationSession.put("hardware_id", hardwareId);
+        registrationSession.put("verificationId", verificationToken.getId().toString());
+        registrationSession.put("hardwareId", hardwareId);
 
         String registrationToken = UUID.randomUUID().toString();
         String regRedisKey = CoreConstant.REGISTRATION_TOKEN.getValue() + registrationToken;
 
+        long ttlSeconds = 600;
         stringRedisTemplate.opsForValue().set(
                 regRedisKey,
                 objectMapper.writeValueAsString(registrationSession),
-                Duration.ofMinutes(10));
+                Duration.ofSeconds(ttlSeconds));
+
+        Instant expiresAt = Instant.now().plusSeconds(ttlSeconds);
+
+        long bufferSeconds = 20; // Safety margin for slow network
+        long remainingSeconds = Math.max(0, Duration.between(Instant.now(), expiresAt).getSeconds() - bufferSeconds);
 
         Map<String, String> responseData = Map.of(
                 "registrationToken", registrationToken,
-                "verificationId", verificationToken.getId().toString(),
-                "expiresInSeconds", "600",
-                "phoneNumber", otpVerifyRequest.phoneNumber());
+                "expiresInSeconds", String.valueOf(remainingSeconds));
+        // limits but 570
+        // is buffered
+        // (600 - 30
+        // buffer) to
+        // avoid clocking
+        // issues
 
         return ResponseStatus.<Map<String, String>>builder()
                 .statusCode(HttpStatus.OK.value())
@@ -270,33 +296,105 @@ public class AuthServiceImpl implements AuthService {
     }
 
     @Override
-    // @Transaction
-    public ResponseStatus<?> register(String regToken, RegistrationRequest registrationRequest, HttpHeaders httpHeaders) {
+    public ResponseStatus<?> register(String regToken, RegistrationRequest registrationRequest,
+            HttpHeaders httpHeaders) {
         log.info("Registration account has started - {}, AuthService Implementation", regToken);
         String hardwareId = httpHeaders.getFirst("Dle-Device-HardwareId");
         String deviceName = httpHeaders.getFirst("Dle-Device-name");
         String osType = httpHeaders.getFirst("Dle-Device-OsType");
         String osVersion = httpHeaders.getFirst("Dle-Device-OsVersion");
+        String idempotentKey = httpHeaders.getFirst("Dle-Reg-Idem-Key");
 
-
-        if(regToken == null || regToken.isBlank()) {
-            throw new ValidationException("Registration Token is invalid or empty. Please request for token");
+        String mpin = registrationRequest.mpin();
+        if (mpin == null || mpin.isBlank()) {
+            throw new ValidationException("Please provide the mpin to create your account");
         }
 
         String regRedisKey = CoreConstant.REGISTRATION_TOKEN.getValue() + regToken;
-        // if(!stringRedisTemplate.hasKey(regRedisKey)) {
-        //     a
-        // }
+        if (regToken == null || regToken.isBlank() || !stringRedisTemplate.hasKey(regRedisKey)) {
+            throw new ValidationException("Registration Token is invalid or empty. Please request for token");
+        }
+        Map<String, String> regSession = objectMapper.readValue(
+                stringRedisTemplate.opsForValue().get(regRedisKey),
+                new TypeReference<Map<String, String>>() {
+                });
 
+        String storedHardwareId = regSession.get("hardwareId");
+        if (!Objects.equals(storedHardwareId, hardwareId)) {
+            throw new ValidationException(
+                    "This device doesn't match the one used to verify your OTP. Please complete registration on your original device or request a new OTP.");
+        }
+
+        regSession.put("hardwareId", hardwareId);
+        regSession.put("deviceName", deviceName);
+        regSession.put("osType", osType);
+        regSession.put("osVersion", osVersion);
 
         // Receiving the idem-key;
-        String idempotentKey = httpHeaders.getFirst("Dle-Reg-Idem-Key");
+        Optional<Idempotent> op = idempotentRepository.findByPhoneNumberAndIdemKey(regSession.get("phoneNumber"),
+                idempotentKey);
+        
+        // if(op.isPresent()) {
+        //     if(op.get().getIdempotentStatus() == IdempotentStatusConstant.PROCESS) {
 
+        //     }
+        // }
 
+        String mpinHash = passwordEncoder.encode(registrationRequest.mpin());
+        Idempotent idempotent = null;
+        AtomicBoolean isFailed = new AtomicBoolean(false);
+        AtomicBoolean isCompleted = new AtomicBoolean(false);
+        AtomicInteger attempts = new AtomicInteger(1);
+        AtomicInteger maxAttempts = new AtomicInteger(3);
+        if (op.isEmpty()) {
+            idempotent = Idempotent.builder()
+                    .idempotentKey(idempotentKey)
+                    .phoneNumber(regSession.get("phoneNumber"))
+                    .idempotentStatus(IdempotentStatusConstant.PROCESS)
+                    .build();
+        } else idempotent = op.get();
+        
+        while(true) {
+            try {
+                processRegistrationServiceImpl.processRegistration(regSession, idempotent, mpinHash, isCompleted);
+                break;
+            } catch(TransactionException | TransientDataAccessException tx) {
+                if(attempts.get() >= maxAttempts.get()) {
+                    throw tx;
+                }
+                attempts.compareAndSet(attempts.get(), attempts.get()+1);
+            }
+        }
 
+        if (isCompleted.get()) {
+            idempotent.setIdempotentStatus(IdempotentStatusConstant.COMPLETED);
+        }
+        try {
+            idempotentRepository.save(idempotent);
+        } catch (TransactionException tx) {
+            throw new TransactionException("Idempotent key is invalid, please try again with new key");
+        } 
+
+        Map<String, Object> meta = new HashMap<>();
+        String name = regSession.get("firstName") + ' ' + regSession.get("lastName");
+        meta.put("name", name);
+        meta.put("phoneNumber", regSession.get("phoneNumber"));
 
         log.info("Registered Account successfully: AuthService Implementation");
-        return null;
+        return ResponseStatus.<String>builder()
+                .status(HttpStatus.CREATED.getReasonPhrase())
+                .statusCode(HttpStatus.CREATED.value())
+                .data("Account Registered Successfully.")
+                .meta(meta)
+                .build();
+    }
+
+    public static void updateIdempotent(Idempotent idempotent, IdempotentStatusConstant code) {
+        try {
+            idempotent.setIdempotentStatus(code);
+        } catch(Exception ex) {
+
+        }
     }
 
 }

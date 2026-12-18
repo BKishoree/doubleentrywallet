@@ -9,7 +9,9 @@ import jakarta.persistence.Enumerated;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 import lombok.AllArgsConstructor;
+import lombok.Getter;
 import lombok.NoArgsConstructor;
+import lombok.Setter;
 import lombok.SuperBuilder;
 
 @Entity
@@ -22,12 +24,11 @@ import lombok.SuperBuilder;
 @AllArgsConstructor
 @NoArgsConstructor
 @SuperBuilder
+@Getter
+@Setter
 public class Idempotent extends BaseEntity{
     @Column(name = "idem_key", nullable = false, columnDefinition = "TEXT")
     private String idempotentKey;
-
-    @Column(name = "idem_hash", nullable = false, columnDefinition = "TEXT")
-    private String idempotentHash;
 
     @Column(name = "idem_status", nullable = false, columnDefinition = "TEXT")
     @Enumerated(value = EnumType.STRING)

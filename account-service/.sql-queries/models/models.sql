@@ -302,9 +302,8 @@ CREATE TABLE IF NOT EXISTS dle.idempotency (
     modified_at TIMESTAMPZ NOT NULL DEFAULT NOT(), 
 
     idem_key TEXT NOT NULL, 
-    idem_hash TEXT NOT NULL, 
     phone_number TEXT NOT NULL, 
-    idem_status TEXT NOT NULL DEFAULT 'PROCESS' --PROCESS, COMPLETED , 
+    idem_status TEXT NOT NULL DEFAULT 'PROCESS' --PROCESS, COMPLETED , FAILED
 
     CONSTRAINT idem_key_constraint_ky CHECK(idem_key, phone_number)
 );
